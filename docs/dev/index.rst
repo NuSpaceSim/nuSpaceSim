@@ -150,14 +150,16 @@ Run unit tests on multiple versions of python (Advanced)
 First, set up and install `pyenv <https://github.com/pyenv/pyenv>`_, which will require
 altering your default shell environment.
 
-Then use pyenv to install multiple versions of python. I specifically use
-``3.7.11, 3.8.11, 3.9.7, 3.10.0``. Then set all of the desired versions as your "local"
-pyenv python, and check that they're properly set.
+Then use pyenv to install the versions of python you want to test. CI tests every
+CPython release that is not end-of-life and is allowed by ``python_requires`` in
+``setup.cfg``; run ``python .github/scripts/python_versions.py`` to print the current
+list. Then set all of the desired versions as your "local" pyenv python, and check
+that they're properly set.
 
 ::
 
-  pyenv install 3.7.11 3.8.11 3.9.7 3.10.0
-  pyenv local 3.7.11 3.8.11 3.9.7 3.10.0
+  pyenv install 3.11 3.12 3.13 3.14 3.15
+  pyenv local 3.11 3.12 3.13 3.14 3.15
   pyenv versions
 
 Finally run the test suite against all versions in parallel with tox.

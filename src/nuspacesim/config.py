@@ -36,10 +36,12 @@
 
 from __future__ import annotations
 
+import tomllib
 from datetime import datetime
 from typing import Annotated, Literal, Optional, Union
 
 import numpy as np
+import tomli_w
 from astropy import units as u
 from astropy.io import fits
 from astropy.units import Quantity
@@ -54,13 +56,6 @@ from pydantic import (  # ValidationError,
 )
 
 from .utils.misc import unflatten_dict
-
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-
-import tomli_w
 
 __all__ = [
     "NssConfig",
