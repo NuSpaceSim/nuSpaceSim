@@ -20,7 +20,9 @@ jobs:
 
     - uses: actions/setup-python@v7
       with:
-        python-version: "3.12"
+        # Latest stable CPython; the wheel is pure Python, so the build
+        # interpreter only needs to be a supported one.
+        python-version: "3.x"
 
     - name: Build sdist and wheel
       run: |
@@ -60,4 +62,4 @@ jobs:
       with:
         user: __token__
         password: ${{ secrets.PYPI_SECRET }}
-        packages_dir: dist/
+        packages-dir: dist/

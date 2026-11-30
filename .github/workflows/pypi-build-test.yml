@@ -11,24 +11,44 @@ on:
       - setup.cfg
       - pyproject.toml
       - '.github/workflows/**'
+      - '.github/scripts/**'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
 
 jobs:
 
+  versions:
+    name: Resolve supported Python versions
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      newest: ${{ steps.resolve.outputs.newest }}
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.x"
+
+    # Test every CPython release that is not end-of-life, is available to
+    # setup-python, and is allowed by python_requires in setup.cfg. Versions
+    # enter and leave the matrix on their own as upstream support changes;
+    # see .github/scripts/python_versions.py and issue #132.
+    - id: resolve
+      run: python .github/scripts/python_versions.py setup.cfg
+
   test:
     name: Test py${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    needs: versions
 
     strategy:
       fail-fast: false
       matrix:
-        # Matches the support declared in setup.cfg (python_requires + the
-        # Programming Language classifiers). Add a version here and there
-        # together.
         os: [ubuntu-latest, macos-latest]
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python: ${{ fromJSON(needs.versions.outputs.matrix) }}
 
     steps:
     - uses: actions/checkout@v7
@@ -55,7 +75,7 @@ jobs:
   build:
     name: Build pure-Python distribution
     runs-on: ubuntu-latest
-    needs: test
+    needs: [versions, test]
 
     steps:
     - uses: actions/checkout@v7
@@ -64,7 +84,7 @@ jobs:
 
     - uses: actions/setup-python@v7
       with:
-        python-version: "3.12"
+        python-version: ${{ needs.versions.outputs.newest }}
 
     - name: Build sdist and wheel
       run: |
