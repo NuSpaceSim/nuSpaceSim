@@ -41,16 +41,14 @@ jobs:
       run: python .github/scripts/python_versions.py setup.cfg
 
   test:
-    name: Test py${{ matrix.python }} on macos-latest
+    # One job for both versions: each macOS job waits for its own runner,
+    # so a single job halves the chances of a capacity timeout. The two
+    # versions install and test in parallel on that runner.
+    name: Test py${{ needs.versions.outputs.oldest }} + py${{ needs.versions.outputs.newest }} on macos-latest
     runs-on: macos-latest
     needs: versions
-
-    strategy:
-      fail-fast: false
-      matrix:
-        python:
-          - ${{ needs.versions.outputs.oldest }}
-          - ${{ needs.versions.outputs.newest }}
+    env:
+      PYTHONS: ${{ needs.versions.outputs.oldest }} ${{ needs.versions.outputs.newest }}
 
     steps:
     - uses: actions/checkout@v7
@@ -58,9 +56,12 @@ jobs:
         # Full history + tags: setuptools_scm derives the version from them.
         fetch-depth: 0
 
+    # Installs every listed version and puts python3.X for each on PATH.
     - uses: actions/setup-python@v7
       with:
-        python-version: ${{ matrix.python }}
+        python-version: |
+          ${{ needs.versions.outputs.oldest }}
+          ${{ needs.versions.outputs.newest }}
 
     # For a new Python, h5py may have no macOS wheel yet and must build from
     # source against the HDF5 C library. Unused when a wheel exists.
@@ -69,14 +70,5 @@ jobs:
         brew install hdf5
         echo "HDF5_DIR=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
 
-    - name: Install package and test dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install . pytest
-
-    - name: Run test suite
-      # Run from a scratch directory so the installed package is exercised
-      # rather than the source tree next to it.
-      run: |
-        mkdir -p ${{ runner.temp }}/run && cd ${{ runner.temp }}/run
-        pytest -q ${{ github.workspace }}/test
+    - name: Install and test each Python version in parallel
+      run: bash .github/scripts/test_pythons_parallel.sh $PYTHONS
