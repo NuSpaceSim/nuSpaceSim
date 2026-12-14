@@ -28,16 +28,29 @@ run_one() {
   set -e
   "python$v" -m venv "$dir/venv"
   "$dir/venv/bin/python" -m pip install -q --upgrade pip
-  "$dir/venv/bin/python" -m pip install -q "$repo" pytest
+  "$dir/venv/bin/python" -m pip install -q "$wheel" pytest
   # Run from a scratch directory so the installed package is exercised
   # rather than the source tree.
   cd "$dir/run"
   "$dir/venv/bin/python" -m pytest -q -p no:cacheprovider "$repo/test"
 }
 
+mkdir -p "$work"
+
+# Build the wheel once, up front. Building from the source tree in several
+# processes at once races on its shared build/ directory, and nuspacesim's
+# wheel is pure Python (py3-none-any), so one build serves every version.
+first=$(echo "$versions" | head -n 1)
+rm -rf "$work/wheel"
+if ! "python$first" -m pip wheel -q --no-deps -w "$work/wheel" "$repo"; then
+  echo "::error::Building the nuspacesim wheel with Python $first failed"
+  exit 1
+fi
+wheel=$(ls "$work"/wheel/nuspacesim-*.whl)
+echo "built $(basename "$wheel")"
+
 # Plain indexed arrays and strings only: macOS ships bash 3.2, which has no
 # associative arrays and treats an empty array as unset under `set -u`.
-mkdir -p "$work"
 vs=()
 pids=()
 for v in $versions; do
