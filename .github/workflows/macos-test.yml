@@ -43,7 +43,8 @@ jobs:
   test:
     # One job for both versions: each macOS job waits for its own runner,
     # so a single job halves the chances of a capacity timeout. The two
-    # versions install and test in parallel on that runner.
+    # versions run one after another; in parallel, the tests' dask clusters
+    # overload the 3-core runner (see .github/scripts/test_pythons.sh).
     name: Test py${{ needs.versions.outputs.oldest }} + py${{ needs.versions.outputs.newest }} on macos-latest
     runs-on: macos-latest
     needs: versions
@@ -70,5 +71,5 @@ jobs:
         brew install hdf5
         echo "HDF5_DIR=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
 
-    - name: Install and test each Python version in parallel
-      run: bash .github/scripts/test_pythons_parallel.sh $PYTHONS
+    - name: Install and test each Python version
+      run: bash .github/scripts/test_pythons.sh $PYTHONS
