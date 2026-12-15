@@ -82,8 +82,17 @@ class RegionGeomMonteCarlo:
         self.core_alt = self.earth_radius + self.det_height
 
         # self.sun_moon_cut = self.config.detector.sun_moon.sun_moon_cuts
+        if isinstance(self.config.detector.sun_moon, Detector.NoSunMoonCuts):
+            self.sun_moon_cut = False
+        elif isinstance(self.config.detector.sun_moon, Detector.SunMoonCuts):
+            self.sun_moon_cut = True
+        else:
+            RuntimeError(
+                f"Unrecognized Sun and Moon Cuts: {type(self.config.detector.sun_moon)}!"
+            )
 
-        self.alphaHorizon = np.pi / 2 - np.arccos(self.earth_radius / self.core_alt)
+        # self.alphaHorizon = np.pi / 2 - np.arccos(self.earth_radius / self.core_alt)
+        self.alphaHorizon = np.arcsin(self.earth_radius / self.core_alt)
 
         self.initial_detLat = self.config.detector.initial_position.latitude
         self.initial_detLong = self.config.detector.initial_position.longitude
@@ -226,7 +235,7 @@ class RegionGeomMonteCarlo:
             self.OBSTime = self.config.detector.flight.duration
 
         elif self.obs_type == "Target":
-            self.sun_moon_cut = self.config.detector.sun_moon.sun_moon_cuts
+            # self.sun_moon_cut = self.config.detector.sun_moon.sun_moon_cuts
 
             eta_at_min = np.pi - np.arcsin(
                 (self.core_alt / self.earth_radius) * self.sin_of_acc_reg_alpha_min
@@ -415,8 +424,14 @@ class RegionGeomMonteCarlo:
 
             self.losPathLen = np.sqrt(
                 2 * self.earth_radius * (1 - self.costhetaS) * self.core_alt
-                + self.det_altitude**2
+                + self.det_height**2
             )
+
+            self.costhetaNSubV = (
+                self.core_alt * self.costhetaS - self.earth_radius
+            ) / self.losPathLen
+
+            self.thetaNSubV = np.arccos(self.costhetaNSubV)
 
             # self.times = self.generate_times(self.time_bins)
 
@@ -455,18 +470,25 @@ class RegionGeomMonteCarlo:
             )
 
             # Define a cut if the source is below the horizon
-            # self.horizon_mask = self.sourceNadRad < self.alphaHorizon
+            self.horizon_mask = self.sourceNadRad < self.alphaHorizon
 
-            eta_at_src = np.where(
-                self.sourceNadRad < self.alphaHorizon,
-                (
-                    np.pi
-                    - np.arcsin(
-                        (self.core_alt / self.earth_radius) * np.sin(self.sourceNadRad)
-                    )
-                ),
-                (np.pi / 2),
+            eta_at_src = (np.pi / 2) * np.ones_like(self.sourceNadRad)
+            np.arcsin(
+                (self.core_alt / self.earth_radius) * np.sin(self.sourceNadRad),
+                out=eta_at_src,
+                where=self.horizon_mask,
             )
+
+            # eta_at_src = np.where(
+            #    self.sourceNadRad < self.alphaHorizon,
+            #    (
+            #        np.pi
+            #        - np.arcsin(
+            #            (self.core_alt / self.earth_radius) * np.sin(self.sourceNadRad)
+            #        )
+            #    ),
+            #    (np.pi / 2),
+            # )
 
             self.theta_src = np.pi - (self.sourceNadRad + eta_at_src)
             self.sin_theta_src = np.sin(self.theta_src)
@@ -477,7 +499,7 @@ class RegionGeomMonteCarlo:
                 (
                     np.sqrt(
                         2 * self.earth_radius * (1 - self.cos_theta_src) * self.core_alt
-                        + self.det_altitude**2
+                        + self.det_height**2
                     )
                 ),
                 (self.core_alt * self.sin_theta_src),
@@ -886,9 +908,11 @@ class RegionGeomTargetApprox:
         self.detLong = self.initial_detLong
 
         self.initial_det_height = self.config.detector.initial_position.altitude
-        self.det_altitude = self.initial_det_height
+        self.det_height = (
+            self.initial_det_height
+        )  # Will need to be updated for moving platforms
 
-        self.core_alt = self.earth_radius + self.det_altitude
+        self.core_alt = self.earth_radius + self.det_height
         self.integ_method = self.config.simulation.integ_method
         # self.detection_mode = self.config.simulation.mode
         # self.sun_moon_cut = self.config.detector.sun_moon.sun_moon_cuts
@@ -901,7 +925,8 @@ class RegionGeomTargetApprox:
                 f"Unrecognized Sun and Moon Cuts: {type(self.config.detector.sun_moon)}!"
             )
 
-        self.alphaHorizon = np.pi / 2 - np.arccos(self.earth_radius / self.core_alt)
+        # self.alphaHorizon = np.pi / 2 - np.arccos(self.earth_radius / self.core_alt)
+        self.alphaHorizon = np.arcsin(self.earth_radius / self.core_alt)
 
         self.nadir_span = self.config.detector.field_of_view.nadir_span
         self.azimuth_span = self.config.detector.field_of_view.azimuth_span

@@ -242,8 +242,13 @@ def compute(
             * config.simulation.num_time_bins
         )
 
+        # beta_tr, thetaArr, pathLenArr, times_arr = geom(
+        #    num_events, store=sw, plot=to_plot
+        # )
         beta_tr, thetaArr, pathLenArr, times_arr = geom(
-            num_events, store=sw, plot=to_plot
+            config.simulation.integ_method.num_events_per_time_bin,
+            store=sw,
+            plot=to_plot,
         )
         thrown_color = "[blue]" if beta_tr.size else "[red]"
         logv(
