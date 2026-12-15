@@ -1,0 +1,75 @@
+name: macOS weekly 🍎
+
+# nuspacesim is pure Python, so the main CI/CD workflow tests on Linux only.
+# This workflow checks once a week that the package and its compiled
+# dependencies (numpy, scipy, h5py, astropy, ...) still install and pass the
+# test suite on macOS arm64, at both ends of the supported Python window.
+#
+# Hosted macOS runners are often unavailable; a job that times out waiting
+# for one ("The job was not acquired by Runner") is a capacity problem, not
+# a test failure. Re-run it from the Actions tab.
+
+on:
+  schedule:
+    - cron: "30 6 * * 1"  # Mondays 06:30 UTC
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/macos-test.yml'
+      - '.github/scripts/**'
+  workflow_dispatch:
+
+jobs:
+
+  versions:
+    name: Resolve supported Python versions
+    runs-on: ubuntu-latest
+    outputs:
+      oldest: ${{ steps.resolve.outputs.oldest }}
+      newest: ${{ steps.resolve.outputs.newest }}
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.x"
+
+    # Same window as the main CI/CD workflow; see
+    # .github/scripts/python_versions.py and issue #132.
+    - id: resolve
+      run: python .github/scripts/python_versions.py setup.cfg
+
+  test:
+    # One job for both versions: each macOS job waits for its own runner,
+    # so a single job halves the chances of a capacity timeout. The two
+    # versions run one after another; in parallel, the tests' dask clusters
+    # overload the 3-core runner (see .github/scripts/test_pythons.sh).
+    name: Test py${{ needs.versions.outputs.oldest }} + py${{ needs.versions.outputs.newest }} on macos-latest
+    runs-on: macos-latest
+    needs: versions
+    env:
+      PYTHONS: ${{ needs.versions.outputs.oldest }} ${{ needs.versions.outputs.newest }}
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        # Full history + tags: setuptools_scm derives the version from them.
+        fetch-depth: 0
+
+    # Installs every listed version and puts python3.X for each on PATH.
+    - uses: actions/setup-python@v7
+      with:
+        python-version: |
+          ${{ needs.versions.outputs.oldest }}
+          ${{ needs.versions.outputs.newest }}
+
+    # For a new Python, h5py may have no macOS wheel yet and must build from
+    # source against the HDF5 C library. Unused when a wheel exists.
+    - name: Install HDF5
+      run: |
+        brew install hdf5
+        echo "HDF5_DIR=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+
+    - name: Install and test each Python version
+      run: bash .github/scripts/test_pythons.sh $PYTHONS

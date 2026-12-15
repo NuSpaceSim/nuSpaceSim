@@ -61,6 +61,7 @@ cherenkov_light_engine = "Default"
 #max_azimuth_angle = "360.0 deg"
 #angle_from_limb = "7.0 deg"
 eas_long_profile = "Greisen"
+conex_output = false
 cherenkov_light_engine = "nuspacesim"
 
 [simulation.integ_method]

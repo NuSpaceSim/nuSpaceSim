@@ -10,7 +10,7 @@ source:
   git_url: {{ environ.get('FEEDSTOCK_ROOT', '..') }}
 
 build:
-  skip: true  # [py<39]
+  skip: true  # [py<311]
   skip: true  # [win]
 
   number: {{ build_number }}
@@ -21,7 +21,7 @@ build:
 requirements:
   host:
     - pip
-    - python >=3.9
+    - python >=3.11
     - setuptools >=46
     - setuptools_scm[toml] >=3.4
     - wheel
@@ -34,7 +34,7 @@ requirements:
     - numpy >=1.21
     - pydantic
     - rich
-    - python >=3.9
+    - python >=3.11
     - scipy
     - tomli-w
 

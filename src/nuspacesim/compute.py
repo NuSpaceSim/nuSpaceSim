@@ -48,7 +48,7 @@ NuSpaceSim Simulation
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import numpy as np
 from astropy import units as u
@@ -60,6 +60,7 @@ from rich.console import Console
 from . import results_table
 from .config import NssConfig, Simulation
 from .simulation.atmosphere.clouds import CloudTopHeight
+from .simulation.eas_optical.cphotang import ShowerProfile
 from .simulation.eas_optical.eas import EAS
 from .simulation.eas_radio.radio import EASRadio
 from .simulation.eas_radio.radio_antenna import calculate_snr
@@ -82,6 +83,7 @@ def compute(
     output_file: str | None = None,
     to_plot: list = [],
     write_stages=False,
+    on_shower_profile: Callable[[ShowerProfile], None] | None = None,
 ) -> AstropyTable:
     r"""Simulate an upward going shower.
 
@@ -124,6 +126,12 @@ def compute(
         Call the listed plotting functions as appropritate.
     write_stages: bool, optional
         Enable writing intermediate results to the output_file.
+    on_shower_profile: callable, optional
+        Called with the :class:`ShowerProfile` (fixed-shape longitudinal
+        profiles) of the optically simulated showers; its ``index`` refers to
+        rows of the thrown-event arrays. Use it to emit per-shower outputs such
+        as CONEX files (:class:`nuspacesim.conex.ConexWriter`) without changing
+        the simulation. Default None.
 
     Returns
     -------
@@ -324,6 +332,7 @@ def compute(
             cloudf=cloud,
             client=optical_cluster.client() if use_cluster else None,
             serial=not use_cluster,
+            on_profile=on_shower_profile,
             store=sw,
             plot=to_plot,
         )
