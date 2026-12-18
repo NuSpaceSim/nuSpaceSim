@@ -269,13 +269,13 @@ class RegionGeomMonteCarlo:
         #    self.times
         # )  # Will need updating for moving platforms
 
-        """Throw N events with 4 * u random numbers"""
-
         self.times = self.generate_times(self.num_time_bins)
 
         if self.obs_type == "Diffuse":
             if isinstance(u, int):
                 # fix to make closed in [0,1]
+
+                """Throw N events per time bin with 4 * u random numbers"""
 
                 u = np.random.rand(4, u)
 
@@ -296,7 +296,7 @@ class RegionGeomMonteCarlo:
 
             u1, u2, u3, u4 = u
 
-            self.numTrajs = u1.size
+            self.numTrajsPerTimeBin = u1.size
 
             u1 = np.broadcast_to(u1, (self.num_time_bins, u1.size)).copy()
             u2 = np.broadcast_to(u2, (self.num_time_bins, u2.size)).copy()
@@ -407,7 +407,7 @@ class RegionGeomMonteCarlo:
 
             u1, u2 = u
 
-            self.numTrajs = u1.size
+            self.numTrajsPerTimeBin = u1.size
 
             u1 = np.broadcast_to(u1, (self.num_time_bins, u1.size)).copy()
             u2 = np.broadcast_to(u2, (self.num_time_bins, u2.size)).copy()
@@ -545,7 +545,47 @@ class RegionGeomMonteCarlo:
                 + np.cos(self.sourceNadRad) * self.costhetaS,
             )
 
+            eventTrajMinuslosSubX = np.where(
+                self.sourceNadRad < self.alphaHorizon,
+                (
+                    (-1 / self.src_los_path_len)
+                    * (
+                        self.earth_radius
+                        * self.sin_theta_src
+                        * np.cos(self.sourceAziRad)
+                    )
+                    + (1 / self.losPathLen)
+                    * (self.earth_radius * self.sinthetaS * np.cos(self.phiS))
+                ),
+                (
+                    -1 * np.sin(self.sourceNadRad) * np.cos(self.sourceAziRad)
+                    + (1 / self.losPathLen)
+                    * (self.earth_radius * self.sinthetaS * np.cos(self.phiS))
+                ),
+            )
+
+            eventTrajMinuslosSubY = np.where(
+                self.sourceNadRad < self.alphaHorizon,
+                (
+                    (-1 / self.src_los_path_len)
+                    * (
+                        self.earth_radius
+                        * self.sin_theta_src
+                        * np.sin(self.sourceAziRad)
+                    )
+                    + (1 / self.losPathLen)
+                    * (self.earth_radius * self.sinthetaS * np.sin(self.phiS))
+                ),
+                (
+                    -1 * np.sin(self.sourceNadRad) * np.sin(self.sourceAziRad)
+                    + (1 / self.losPathLen)
+                    * (self.earth_radius * self.sinthetaS * np.sin(self.phiS))
+                ),
+            )
+
             self.thetaTrSubV = np.arccos(self.costhetaTrSubV)
+
+            self.phiTrSubV = np.arctan2(eventTrajMinuslosSubY, eventTrajMinuslosSubX)
 
             self.thetaTrSubN = np.arccos(self.costhetaTrSubN)
 
@@ -652,19 +692,31 @@ class RegionGeomMonteCarlo:
         return times_arr
 
     def val_times(self):
-        if self.obs_type == "Diffuse":
-            valid_times = self.times[self.event_mask]
-        elif self.obs_type == "Target":
-            valid_times = self.times[self.src_is_observable_mask]
-        else:
-            RuntimeError(f"Unrecognized Observation Type: {type(self.obs_type)}!")
+        # if self.obs_type == "Diffuse":
+        #    valid_times = self.times[self.event_mask]
+        # elif self.obs_type == "Target":
+        #    valid_times = self.times[self.src_is_observable_mask]
+        # else:
+        #    RuntimeError(f"Unrecognized Observation Type: {type(self.obs_type)}!")
+        # valid_times = self.times[self.event_mask]
+
+        valid_times = np.where(self.event_mask, self.times, 0)
         return valid_times
 
         # return self.times[self.src_is_observable_mask]
 
     def betas(self):
         """Earth-emergence angles for valid events."""
-        return self.betaTrSubN[self.event_mask]
+        # if self.obs_type == "Diffuse":
+        #    valid_betas = self.betaTrSubN[self.event_mask]
+        # elif self.obs_type == "Target":
+        #    valid_betas = self.betaTrSubN[self.src_is_observable_mask]
+        # else:
+        #    RuntimeError(f"Unrecognized Observation Type: {type(self.obs_type)}!")
+        # valid_betas = self.betaTrSubN[self.event_mask]
+
+        valid_betas = np.where(self.event_mask, self.betaTrSubN, 0)
+        return valid_betas
 
     def beta_rad(self):
         """Radian Earth-emergence angles for valid events."""
@@ -788,7 +840,13 @@ class RegionGeomMonteCarlo:
         """Throw numtrajs events and return valid betas."""
         self.throw(numtrajs)
         # self.throw(self.num_events_per_time_bin)
-        # print(self.beta_rad().size, self.thetas().size, self.pathLens().size, self.val_times().size, sep=" ")
+        print(
+            self.beta_rad().shape,
+            self.thetas().shape,
+            self.pathLens().shape,
+            self.val_times().shape,
+            sep=" ",
+        )
         return self.beta_rad(), self.thetas(), self.pathLens(), self.val_times()
 
     def mcintegral(
@@ -825,15 +883,18 @@ class RegionGeomMonteCarlo:
         mcnorm = self.mcnorm
 
         # Number of Trajectories
-        numTrajs = self.numTrajs
+        numTrajsPerTimeBin = self.numTrajsPerTimeBin
 
         # Geometry Factors
         mcintfactor[cossepangle < costheta] = 0
+
+        print(mcintfactor.shape)
+
         if self.num_time_bins == 1:
-            mcintegralgeoonly = np.sum(mcintfactor) * mcnorm / numTrajs
+            mcintegralgeoonly = np.sum(mcintfactor) * mcnorm / numTrajsPerTimeBin
         else:
             mcintegralgeoonly_time_binned = (
-                np.sum(mcintfactor, axis=1) * mcnorm / numTrajs
+                np.sum(mcintfactor, axis=1) * mcnorm / numTrajsPerTimeBin
             )
 
             # Use Trapezoidal Rule to integrate over time bins
@@ -853,10 +914,14 @@ class RegionGeomMonteCarlo:
         # PE threshold
         mcintfactor[triggers < threshold] = 0
         if self.num_time_bins == 1:
-            mcintegral = np.sum(mcintfactor) * mcnorm / numTrajs
-            mcintegraluncert = np.sqrt(np.var(mcintfactor, ddof=1) / numTrajs) * mcnorm
+            mcintegral = np.sum(mcintfactor) * mcnorm / numTrajsPerTimeBin
+            mcintegraluncert = (
+                np.sqrt(np.var(mcintfactor, ddof=1) / numTrajsPerTimeBin) * mcnorm
+            )
         else:
-            mcintegral_time_binned = np.sum(mcintfactor, axis=1) * mcnorm / numTrajs
+            mcintegral_time_binned = (
+                np.sum(mcintfactor, axis=1) * mcnorm / numTrajsPerTimeBin
+            )
 
             # Use Trapezoidal Rule to integrate over time bins
             mcintegral = (
@@ -872,7 +937,9 @@ class RegionGeomMonteCarlo:
             ) / self.num_time_bins
 
             mcintegraluncert = (
-                np.sqrt(np.var(mcintegral_flattened, axis=1, ddof=1) / numTrajs)
+                np.sqrt(
+                    np.var(mcintegral_flattened, axis=1, ddof=1) / numTrajsPerTimeBin
+                )
                 * mcnorm
             )
 
